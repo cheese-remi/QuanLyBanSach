@@ -55,3 +55,4 @@ insert into movements(item,delta,reason,order_id) values('Sách',saleable,result
 update orders set stage='Đã hoàn' where id=o.id;
 end if;
 update incidents set outcome=result where id=case_id; end $$;
+
