@@ -25,8 +25,13 @@ test('authorizedForm rejects missing secret, wrong secret, and length mismatches
   assert.equal(authorizedForm(authReq('Bearer anything')),false)
   assert.equal(authorizedForm(authReq()),false)
  })
- withFormSecret('',()=>{
+  withFormSecret('   ',()=>{
   assert.equal(authorizedForm(authReq('Bearer ')),false)
+  assert.equal(authorizedForm(authReq('Bearer   ')),false)
+ })
+ withFormSecret('  secret-token-123\n',()=>{
+  assert.equal(authorizedForm(authReq('Bearer secret-token-123')),true)
+  assert.equal(authorizedForm(authReq('  Bearer secret-token-123  ')),true)
  })
  withFormSecret('secret-token-123',()=>{
   assert.equal(authorizedForm(authReq()),false)

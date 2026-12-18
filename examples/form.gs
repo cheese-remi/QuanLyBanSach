@@ -1,8 +1,10 @@
 // Bound to the Google Form. Script Properties: ENDPOINT, FORM_SECRET, START_AT.
 // Run install() once to create this integration's triggers without duplicates.
+function prop(name) {
+  return String(PropertiesService.getScriptProperties().getProperty(name) || '').trim();
+}
 function install() {
-  const props = PropertiesService.getScriptProperties();
-  if (!props.getProperty('ENDPOINT') || !props.getProperty('FORM_SECRET') || isNaN(Date.parse(props.getProperty('START_AT')))) throw new Error('Cần ENDPOINT, FORM_SECRET và START_AT hợp lệ');
+  if (!prop('ENDPOINT') || !prop('FORM_SECRET') || isNaN(Date.parse(prop('START_AT')))) throw new Error('Cần ENDPOINT, FORM_SECRET và START_AT hợp lệ');
   ScriptApp.getProjectTriggers().forEach(function(trigger) {
     if (['receiveOrder', 'reconcile'].indexOf(trigger.getHandlerFunction()) >= 0) ScriptApp.deleteTrigger(trigger);
   });
@@ -21,10 +23,9 @@ function catalog() {
   });
 }
 function post(suffix, payload) {
-  const config = PropertiesService.getScriptProperties();
-  const response = UrlFetchApp.fetch(config.getProperty('ENDPOINT').replace(/\/$/, '') + suffix, {
+  const response = UrlFetchApp.fetch(prop('ENDPOINT').replace(/\/$/, '') + suffix, {
     method: 'post', contentType: 'application/json', muteHttpExceptions: true,
-    headers: {Authorization: 'Bearer ' + config.getProperty('FORM_SECRET')}, payload: JSON.stringify(payload)
+    headers: {Authorization: 'Bearer ' + prop('FORM_SECRET')}, payload: JSON.stringify(payload)
   });
   if (response.getResponseCode() !== 200) throw new Error('Đồng bộ chưa thành công: ' + response.getResponseCode());
   return JSON.parse(response.getContentText());
@@ -35,7 +36,7 @@ function syncCatalog() {
 }
 function receiveOrder(event) { sendResponse(event.response); }
 function sendResponse(response) {
-  const form = FormApp.getActiveForm(), config = PropertiesService.getScriptProperties();
+  const form = FormApp.getActiveForm();
   const answers = response.getItemResponses().map(function(answer) {
     const item = answer.getItem(), value = answer.getResponse();
     return {itemId: String(item.getId()), title: item.getTitle(), type: String(item.getType()), value: Array.isArray(value) ? value.map(String) : String(value)};
@@ -50,8 +51,8 @@ function sendResponse(response) {
         console.warn('Minh chứng chưa sao chép: định dạng không hỗ trợ hoặc vượt 3 MB. Phản hồi gốc vẫn được giữ.');
         return;
       }
-      const url = config.getProperty('ENDPOINT').replace(/\/$/, '') + '/evidence?formId=' + encodeURIComponent(form.getId()) + '&responseId=' + encodeURIComponent(response.getId()) + '&fileId=' + encodeURIComponent(fileId);
-      const result = UrlFetchApp.fetch(url, {method: 'post', contentType: mime, payload: blob, muteHttpExceptions: true, headers: {Authorization: 'Bearer ' + config.getProperty('FORM_SECRET')}});
+      const url = prop('ENDPOINT').replace(/\/$/, '') + '/evidence?formId=' + encodeURIComponent(form.getId()) + '&responseId=' + encodeURIComponent(response.getId()) + '&fileId=' + encodeURIComponent(fileId);
+      const result = UrlFetchApp.fetch(url, {method: 'post', contentType: mime, payload: blob, muteHttpExceptions: true, headers: {Authorization: 'Bearer ' + prop('FORM_SECRET')}});
       if (result.getResponseCode() !== 200) throw new Error('Chưa sao chép được minh chứng: ' + result.getResponseCode());
     });
   });
@@ -60,7 +61,7 @@ function reconcile() {
   const lock = LockService.getScriptLock();
   if (!lock.tryLock(1000)) return;
   try {
-    const config = PropertiesService.getScriptProperties(), start = config.getProperty('START_AT');
+    const config = PropertiesService.getScriptProperties(), start = prop('START_AT');
     if (!start || isNaN(Date.parse(start))) throw new Error('Cần START_AT hợp lệ');
     syncCatalog();
     // Full rotating sweep detects missed submissions AND customer edits. Advance only
