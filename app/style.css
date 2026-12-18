@@ -1515,10 +1515,15 @@ summary {
   padding: 11px 13px;
   text-align: left;
   display: grid;
+  justify-items: start;
   gap: 4px;
   color: var(--ink);
   min-width: 0;
   transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.summary-strip .meta-tag {
+  width: fit-content;
 }
 
 .summary-strip > button:hover {
@@ -1557,16 +1562,18 @@ summary {
 
 .sync-badge {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
-  padding: 5px 10px;
-  border-radius: 999px;
+  gap: 4px 14px;
+  max-width: 100%;
+  padding: 7px 12px;
+  border-radius: 10px;
   font-size: 11px;
   font-weight: 600;
   background: #f2f4f1;
   color: #637168;
   border: 1px solid var(--line);
-  white-space: nowrap;
+  white-space: normal;
 }
 
 .sync-badge-ok {
