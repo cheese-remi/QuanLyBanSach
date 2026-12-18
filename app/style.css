@@ -32,3 +32,4 @@
 .revision-entry{padding:10px;border-radius:8px;background:#fff;border:1px solid var(--line);font-size:12px;min-width:0;overflow-wrap:anywhere}
 .revision-entry>strong{display:block;margin-bottom:6px;font-size:11px;color:var(--muted)}
 .revision-entry p{margin:4px 0}
+button.brand{border:0;background:none;width:100%;text-align:left}
