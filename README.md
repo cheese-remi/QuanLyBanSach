@@ -43,8 +43,9 @@ xem được sổ tài chính hoặc minh chứng chuyển khoản.
 
 ## Luồng vận hành
 
-1. **Tiếp nhận:** Form tự tạo đơn khi ánh xạ hợp lệ; phản hồi thiếu nằm ở Kiểm tra
-   Form. Đơn tin nhắn cần tìm SĐT và xác nhận là lần mua mới trước khi nhập.
+1. **Tiếp nhận:** Form tự tạo đơn khi ánh xạ hợp lệ; phản hồi thiếu nằm ở Kiểm tra Form.
+   Đơn tin nhắn cần tìm SĐT và xác nhận là lần mua mới trước khi nhập; thành viên
+   thường tạo đơn xong sẽ thấy xác nhận mã đơn đã tạo và chờ điều phối phân công.
 2. **Xác minh tiền:** Tài chính ghi từng giao dịch thật vào sổ. Một đơn có thể
    trả nhiều lần. Mã giao dịch được chuẩn hóa và chống trùng trong cùng tài khoản.
 3. **Phân công:** Chỉ điều phối phân công đơn đủ tiền; chọn người và lịch hẹn.
@@ -94,8 +95,10 @@ chọn cách nhận rồi lưu. Phản hồi cũ chưa có đơn có thể xử 
 
 Đổi tiêu đề hoặc thứ tự câu hỏi giữ nguyên ID không cần sửa ánh xạ. Xóa/tạo lại
 câu hỏi hoặc đổi kiểu trả lời cần kiểm tra và chọn lại. Khi khách sửa phản hồi
-đã tạo đơn, web giữ phiên bản cũ, đánh dấu cần kiểm tra và không ghi đè đơn; điều
-phối đối chiếu rồi sửa đơn hoặc làm việc với hãng nếu đã giao.
+đã tạo đơn, web giữ phiên bản cũ, đánh dấu cần kiểm tra và không ghi đè đơn;
+**Kiểm tra Form** hiển thị đối chiếu từng trường (Trước/Sau) cùng lịch sử các
+bản trước để điều phối kiểm tra, sửa đơn hoặc làm việc với hãng rồi xác nhận
+đã đối chiếu.
 
 Tác vụ định kỳ quét luân phiên tối đa 25 phản hồi/lượt từ START_AT; không mất
 phản hồi cùng thời điểm gửi. Lỗi API/tải ảnh giữ tiến độ để thử lại lượt sau.
@@ -117,6 +120,7 @@ trị, không cần đưa lên frontend. Sau khi đổi biến phải deploy l�
 
 Build dùng compiler API TypeScript được Next.js phiên bản hiện tại hỗ trợ; không
 bỏ qua lỗi kiểu. Playwright dùng `.next-e2e` để không đụng thư mục build chính.
-Unit test kiểm tra payload và tác vụ Apps Script; database test kiểm tra quy tắc
-và RLS; browser test dùng API giả lập để kiểm tra tương tác desktop/điện thoại.
+Unit test kiểm tra payload, xác thực Form, chuyển trạng thái/lịch hẹn và tác vụ
+Apps Script; database test kiểm tra quy tắc, ánh xạ Form và RLS; browser test
+dùng API giả lập để kiểm tra đầy đủ luồng desktop/điện thoại.
 Browser test không thay thế kiểm thử tích hợp Form thật và ứng dụng hãng.
