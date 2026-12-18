@@ -41,6 +41,18 @@ chính, kho và tuyến mặc định cho thành viên khác tại **Cấu hình
 quyền điều phối của chính mình. Những thành viên chỉ xử lý đơn được giao không
 xem được sổ tài chính hoặc minh chứng chuyển khoản.
 
+## Giao diện Workspace
+
+Đăng nhập bằng tài khoản thành viên tại `/`. Giao diện chia điều hướng theo vai trò (sidebar trên desktop, thanh tab cuộn dưới cùng trên điện thoại):
+
+- **Việc của tôi:** Danh sách đơn được giao đang cần xử lý kèm bộ đếm việc còn lại.
+- **Tổng quan:** 4 chỉ số vận hành (tồn sách bán được, đơn còn việc, sự cố đang mở, sách đã giao thành công) và cụm **Cần chú ý** lọc nhanh theo trạng thái (`Chờ tiền`, `Chờ phân công`, `Tra hãng trước khi đặt`, `Chờ ảnh`).
+- **Đơn hàng & Chi tiết đơn:** Tìm kiếm/lọc theo tiến độ; chi tiết đơn hiển thị thanh tiến độ 4 bước (nhận trực tiếp) hoặc 8 bước (giao tận nơi) kèm trạng thái hoàn hàng, ảnh đóng gói, sự cố, hoàn tiền và dòng thời gian lịch sử cập nhật.
+- **Nhập đơn:** Tạo đơn từ tin nhắn; tìm SĐT trùng trước khi nhập, tự ẩn địa chỉ khi chọn nhận trực tiếp và hiển thị bảng tạm tính đơn theo cấu hình hiện hành.
+- **Kiểm tra Form** *(điều phối)*: Theo dõi trạng thái đồng bộ gần nhất, ánh xạ câu hỏi theo ID, dải tóm tắt lọc nhanh (`Tất cả`, `Cần kiểm tra`, `Khách sửa phản hồi`, `Đã tạo đơn`) và đối chiếu thay đổi Trước/Sau khi khách sửa phản hồi.
+- **Vận chuyển, Sự cố, Kho, Cước tham khảo:** Theo dõi các lần giao, xử lý sự cố/hàng hoàn, tồn kho/vật tư và tra cứu cước tham khảo.
+- **Tài chính** *(điều phối/tài chính)* & **Cấu hình** *(điều phối)*: Sổ thu chi, Quỹ Mentoring, đối soát theo đơn, chốt kỳ, chỉnh giá/tỷ lệ, phân quyền thành viên và nhật ký quản trị.
+
 ## Luồng vận hành
 
 1. **Tiếp nhận:** Form tự tạo đơn khi ánh xạ hợp lệ; phản hồi thiếu nằm ở Kiểm tra Form.
@@ -120,7 +132,8 @@ trị, không cần đưa lên frontend. Sau khi đổi biến phải deploy l�
 
 Build dùng compiler API TypeScript được Next.js phiên bản hiện tại hỗ trợ; không
 bỏ qua lỗi kiểu. Playwright dùng `.next-e2e` để không đụng thư mục build chính.
-Unit test kiểm tra payload, xác thực Form, chuyển trạng thái/lịch hẹn và tác vụ
-Apps Script; database test kiểm tra quy tắc, ánh xạ Form và RLS; browser test
-dùng API giả lập để kiểm tra đầy đủ luồng desktop/điện thoại.
+Unit test kiểm tra payload, xác thực Form, chuyển trạng thái/lịch hẹn/tông màu
+trạng thái (`stageTone`) và tác vụ Apps Script; database test kiểm tra quy tắc,
+ánh xạ Form và RLS; browser test dùng API giả lập để kiểm tra đầy đủ luồng và
+tràn ngang desktop/điện thoại trên mọi màn hình.
 Browser test không thay thế kiểm thử tích hợp Form thật và ứng dụng hãng.

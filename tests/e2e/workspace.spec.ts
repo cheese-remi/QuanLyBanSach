@@ -23,6 +23,12 @@ type MockOptions={
  orders?:MockOrder[]
  shipments?:Record<string,unknown>[]
  incidents?:Record<string,unknown>[]
+ movements?:Record<string,unknown>[]
+ ledger?:Record<string,unknown>[]
+ order_summary?:Record<string,unknown>[]
+ history?:Record<string,unknown>[]
+ shipping_references?:Record<string,unknown>[]
+ workspace_audit?:Record<string,unknown>[]
  refund_approvals?:Record<string,unknown>[]
  form_sources?:Record<string,unknown>[]
  form_submissions?:Record<string,unknown>[]
@@ -40,19 +46,20 @@ async function mockSupabase(page:Page,options:boolean|MockOptions=true){
   orders:orders as unknown as Record<string,unknown>[],
   workspace_settings:[{id:true,unit_price:170000,shipping_fee:15000,team_rate:30000,fund_rate:null}],
   inventory:[{item:'Sách',amount:100},{item:'Sách hỏng',amount:0}],
-  ledger:[],
+  ledger:opts.ledger?[...opts.ledger]:[],
   incidents:opts.incidents?[...opts.incidents]:[],
   shipments:opts.shipments?[...opts.shipments]:[],
-  movements:[],
+  movements:opts.movements?[...opts.movements]:[],
   refund_approvals:opts.refund_approvals?[...opts.refund_approvals]:[],
   fund_allocations:[],
   reconciliation_periods:[],
-  order_summary:[],
+  order_summary:opts.order_summary?[...opts.order_summary]:[],
   form_sources:opts.form_sources?[...opts.form_sources]:[],
   form_submissions:opts.form_submissions?[...opts.form_submissions]:[],
   form_response_revisions:opts.form_response_revisions?[...opts.form_response_revisions]:[],
-  history:[],
-  shipping_references:[],
+  history:opts.history?[...opts.history]:[],
+  shipping_references:opts.shipping_references?[...opts.shipping_references]:[],
+  workspace_audit:opts.workspace_audit?[...opts.workspace_audit]:[],
  }
  const rpcLog:{
   operate:{k:number;action:string;v:Record<string,unknown>}[]
@@ -477,3 +484,143 @@ test('incident resolution supports Giao lại and Đang hoàn -> Hoàn hàng spl
   {result:'Hoàn hàng',saleable:2,damaged:1},
  ])
 })
+
+async function expectNoHorizontalOverflow(page:Page){
+ await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual((page.viewportSize()?.width||1280)+1)
+}
+
+test('all workspace screens render without overflow, stale /dat-sach links, and support interactive UI controls',async({page})=>{
+  await mockSupabase(page,{
+   orders:[
+    baseOrder({id:1,internal_code:'T-1',recipient:'Khách chờ tiền',phone:'0900000001',stage:'Chờ tiền',mode:'pickup'}),
+    baseOrder({
+     id:2,internal_code:'F-2',recipient:'Khách liên tỉnh',phone:'0900000002',qty:2,mode:'carrier',
+     address:'456 Đường Nguyễn Huệ, Quận 1, TP.HCM',stage:'Đang giao',owner_id:uid,total:355000,shipping_fee:15000,
+     payment_status:'Đã nhận đủ tiền',carrier:'ghn',tracking:'GHN-999',freight:25000,stock_out:true,
+    }),
+   ],
+   shipments:[{id:1,order_id:2,carrier:'ghn',tracking:'GHN-999',freight:25000,handed_at:'2026-12-18T08:00:00Z',received_on:null,outcome:null}],
+   incidents:[{id:1,order_id:2,reason:'Hẹn giao lại cuối tuần',handler:uid,due:'2026-12-20',status:'Mới',outcome:null,notes:''}],
+   movements:[{id:1,item:'Sách',delta:-2,reason:'Xuất đơn F-2',order_id:2,at:'2026-12-18T08:00:00Z'}],
+   ledger:[{id:1,request_id:'req-1',order_id:2,kind:'payment',amount:355000,account:'VCB',transaction_code:'VCB-001',paid_on:'2026-12-18',description:'Thanh toán F-2',evidence:null,actor:uid,at:'2026-12-18T07:00:00Z'}],
+   order_summary:[{
+    id:2,internal_code:'F-2',recipient:'Khách liên tỉnh',phone:'0900000002',qty:2,mode:'carrier',
+    address:'456 Đường Nguyễn Huệ, Quận 1, TP.HCM',stage:'Đang giao',owner_id:uid,claimant:null,total:355000,
+    unit_price:170000,shipping_fee:15000,team_rate:30000,payment_status:'Đã nhận đủ tiền',carrier:'ghn',
+    tracking:'GHN-999',freight:25000,photo:null,photo_checked:false,received:null,created_at:'2026-12-18T00:00:00Z',
+    note:'',appointment:null,version:1,stock_out:true,returned_saleable:0,returned_damaged:0,delivery_method:'carrier',
+    paid:355000,refunded:0,outstanding:0,eligible_qty:0,book_revenue:0,team_benefit:0,total_freight:25000,
+   }],
+   history:[
+    {id:2,order_id:2,at:'2026-12-18T08:00:00Z',actor:uid,changes:{stage:'Đang giao',payment_status:'Đã nhận đủ tiền'}},
+    {id:1,order_id:2,at:'2026-12-18T06:00:00Z',actor:uid,changes:{stage:'Chờ xử lý',payment_status:'Đã nhận đủ tiền'}},
+   ],
+   shipping_references:[{
+    id:1,reference_kind:'rate',carrier:'GHN',destination:'Hà Nội',area:'Nội thành',weight_grams:4000,
+    price_text:'45.000đ',eta:'2-3 ngày',checked_on:'2026-12-17',source_url:'https://example.com/ghn',notes:'Kiện mẫu 4 kg',
+   }],
+   workspace_audit:[{id:1,entity:'workspace_settings',actor:uid,at:'2026-12-18T05:00:00Z'}],
+   form_sources:[{
+    form_id:'form-1',name:'Form đặt sách',mapping:{recipient:'q1',phone:'q2',qty:'q3',mode:'q4'},mapping_version:1,
+    last_received_at:'2026-12-18T02:00:00Z',last_sync_at:'2026-12-18T02:05:00Z',
+    catalog:[
+     {itemId:'q1',title:'Tên người nhận',type:'TEXT',value:''},
+     {itemId:'q2',title:'SĐT',type:'TEXT',value:''},
+     {itemId:'q3',title:'Số quyển',type:'TEXT',value:''},
+     {itemId:'q4',title:'Cách nhận',type:'MULTIPLE_CHOICE',value:'',choices:['Nhận trực tiếp','Giao tận nơi']},
+    ],
+   }],
+   form_submissions:[{
+    id:50,form_id:'form-1',response_id:'resp-50',submitted_at:'2026-12-18T01:00:00Z',
+    status:'Khách sửa phản hồi — cần kiểm tra',order_id:2,
+    payload:{answers:[
+     {itemId:'q1',title:'Tên người nhận',type:'TEXT',value:'Nguyễn Văn B'},
+     {itemId:'q2',title:'SĐT',type:'TEXT',value:'0900000002'},
+     {itemId:'q3',title:'Số quyển',type:'TEXT',value:'2'},
+     {itemId:'q4',title:'Cách nhận',type:'MULTIPLE_CHOICE',value:'Giao tận nơi'},
+    ]},
+   }],
+   form_response_revisions:[{
+    id:1,submission_id:50,received_at:'2026-12-18T00:30:00Z',
+    payload:{answers:[
+     {itemId:'q1',title:'Tên người nhận',type:'TEXT',value:'Nguyễn Văn A'},
+     {itemId:'q2',title:'SĐT',type:'TEXT',value:'0900000002'},
+     {itemId:'q3',title:'Số quyển',type:'TEXT',value:'1'},
+     {itemId:'q4',title:'Cách nhận',type:'MULTIPLE_CHOICE',value:'Giao tận nơi'},
+    ]},
+   }],
+  })
+
+  // 1. Login screen
+  await page.goto('/')
+  await expect(page.getByRole('heading',{name:'Đăng nhập'})).toBeVisible()
+  await expect(page.locator('a[href*="/dat-sach"]')).toHaveCount(0)
+  await expectNoHorizontalOverflow(page)
+
+  // Log in -> lands on Việc của tôi
+  await page.getByLabel('Email',{exact:true}).fill('test@example.invalid')
+  await page.getByLabel('Mật khẩu',{exact:true}).fill('test-password')
+  await page.getByRole('button',{name:'Vào workspace'}).click()
+  await expect(page.locator('main h1')).toHaveText('Việc của tôi')
+  await expectNoHorizontalOverflow(page)
+
+  // 2. Tổng quan + quick-filter chips in Cần chú ý
+  await nav(page,'Tổng quan')
+  await expect(page.locator('main h1')).toHaveText('Tổng quan')
+  await expect(page.locator('.stats-grid section')).toHaveCount(4)
+  await expectNoHorizontalOverflow(page)
+  const waitPayChip=page.locator('.attention-card .chip',{hasText:'Chờ tiền (1)'})
+  await waitPayChip.click()
+  await expect(waitPayChip).toHaveClass(/chip-active/)
+  await expect(page.locator('.order-row')).toHaveCount(1)
+  await expect(page.locator('.order-row')).toContainText('Khách chờ tiền')
+  await page.locator('.attention-card .chip',{hasText:'Tất cả (2)'}).click()
+  await expect(page.locator('.order-row')).toHaveCount(2)
+  await expectNoHorizontalOverflow(page)
+
+  // 3. Đơn hàng + OrderDetail (.order-stepper and .timeline)
+  await nav(page,'Đơn hàng')
+  await expect(page.locator('main h1')).toHaveText('Đơn hàng')
+  await expectNoHorizontalOverflow(page)
+  await page.getByRole('button',{name:/Khách liên tỉnh/}).click()
+  await expect(page.locator('main h1')).toHaveText('Chi tiết đơn hàng')
+  await expect(page.locator('.order-stepper')).toBeVisible()
+  await expect(page.locator('.order-stepper .step')).toHaveCount(8)
+  await expect(page.locator('.order-stepper .step-active')).toContainText('Đang giao')
+  await expect(page.locator('.timeline')).toBeVisible()
+  await expect(page.locator('.timeline .timeline-item')).toHaveCount(2)
+  await expectNoHorizontalOverflow(page)
+
+  // 4. Nhập đơn (address hides on pickup, live .summary-box updates, zero /dat-sach links)
+  await nav(page,'Nhập đơn')
+  await expect(page.locator('main h1')).toHaveText('Nhập đơn')
+  await expect(page.locator('a[href*="/dat-sach"]')).toHaveCount(0)
+  const addressInput=page.getByLabel('Địa chỉ (bắt buộc nếu giao tận nơi)')
+  await expect(addressInput).toBeVisible()
+  await expect(page.locator('.summary-box')).toContainText('185.000đ')
+  await page.getByLabel('Số quyển').fill('3')
+  await expect(page.locator('.summary-box')).toContainText('3 × 170.000đ · 15.000đ phí giao')
+  await expect(page.locator('.summary-box')).toContainText('525.000đ')
+  await page.getByLabel('Cách nhận').selectOption('pickup')
+  await expect(addressInput).toHaveCount(0)
+  await expect(page.locator('.summary-box')).toContainText('3 × 170.000đ · 0đ phí giao')
+  await expect(page.locator('.summary-box')).toContainText('510.000đ')
+  await expectNoHorizontalOverflow(page)
+
+  // 5. Kiểm tra Form (.summary-strip, .sync-badge, .mapping-grid, revision diff)
+  await nav(page,'Kiểm tra Form')
+  await expect(page.locator('main h1')).toHaveText('Kiểm tra Form')
+  await expect(page.locator('.summary-strip')).toBeVisible()
+  await expect(page.locator('.sync-badge')).toBeVisible()
+  await expect(page.locator('.revision-diff-pending')).toBeVisible()
+  await page.getByRole('combobox',{name:'Form',exact:true}).selectOption('form-1')
+  await expect(page.locator('.mapping-grid').first()).toBeVisible()
+  await expectNoHorizontalOverflow(page)
+
+  // 6. Vận chuyển, Sự cố, Kho, Cước tham khảo, Tài chính, Cấu hình
+  for(const label of ['Vận chuyển','Sự cố','Kho','Cước tham khảo','Tài chính','Cấu hình']){
+   await nav(page,label)
+   await expect(page.locator('main h1')).toHaveText(label)
+   await expectNoHorizontalOverflow(page)
+  }
+ })

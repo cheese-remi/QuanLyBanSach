@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs'
 import {runInNewContext} from 'node:vm'
 import {authorizedForm} from '../app/lib/form-auth.ts'
 import {validFormPayload} from '../app/lib/form-payload.ts'
-import {nextTask,toLocalDateTimeInput,type Order} from '../app/lib/types.ts'
+import {nextTask,stageTone,toLocalDateTimeInput,type Order} from '../app/lib/types.ts'
 const payload=()=>({schemaVersion:1,formId:'form1',responseId:'response1',submittedAt:'2026-12-18T00:00:00Z',answers:[{itemId:'123',title:'Tên',type:'TEXT',value:'An'}],catalog:[{itemId:'456',title:'Cách nhận',type:'MULTIPLE_CHOICE',choices:['Đến lấy','Giao tận nơi']}]})
 test('accepts stable question IDs, array file IDs and renamed titles',()=>{assert.equal(validFormPayload(payload()),true);assert.equal(validFormPayload({...payload(),answers:[{itemId:'123',title:'Tên mới',type:'FILE_UPLOAD',value:['private-id']}]}),true)})
 test('rejects malformed payloads before storing or mapping',()=>{for(const invalid of [null,[],{...payload(),formId:''},{...payload(),schemaVersion:2},{...payload(),submittedAt:'yesterday'},{...payload(),answers:[null]},{...payload(),answers:[{itemId:'1',title:'x',type:'TEXT',value:{bad:true}}]},{...payload(),catalog:[{itemId:'1',title:'x',type:'LIST',choices:'bad'}]},{...payload(),answers:Array(301).fill(payload().answers[0])}])assert.equal(validFormPayload(invalid),false)})
@@ -75,5 +75,23 @@ test('toLocalDateTimeInput formats valid ISO timestamps in local time and reject
   const expected=`${String(d.getFullYear()).padStart(4,'0')}-${pad(d.getMonth()+1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
   assert.match(actual,/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/)
   assert.equal(actual,expected)
+ }
+})
+
+test('stageTone maps every stage and status into warn, info, ok, danger, or muted',()=>{
+ for(const s of ['Chờ tiền','Chờ phân công','Tra hãng trước khi đặt','Cần kiểm tra','Khách sửa phản hồi — cần kiểm tra']){
+  assert.equal(stageTone(s),'warn')
+ }
+ for(const s of ['Chờ xử lý','Chờ ảnh','Chờ bàn giao','Hẹn nhận','Đang giao']){
+  assert.equal(stageTone(s),'info')
+ }
+ for(const s of ['Hoàn thành','Đã hoàn tất','Đã tạo đơn','Đã nhận đủ tiền','Đã giải quyết']){
+  assert.equal(stageTone(s),'ok')
+ }
+ for(const s of ['Đang hoàn','Đã hoàn','Thiếu tiền','Tiền dư']){
+  assert.equal(stageTone(s),'danger')
+ }
+ for(const s of ['','Mới','Đang xử lý','Trạng thái khác']){
+  assert.equal(stageTone(s),'muted')
  }
 })
