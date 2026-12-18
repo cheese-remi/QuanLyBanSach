@@ -48,6 +48,7 @@ type Source = {
 }
 
 type DiffKind = 'changed' | 'added' | 'removed'
+type Tone = 'warn' | 'info' | 'ok' | 'danger' | 'muted'
 
 type AnswerDiff = {
   itemId: string
@@ -66,6 +67,16 @@ const fields = [
 ] as const
 
 const PENDING_REVISION_STATUS = 'Khách sửa phản hồi — cần kiểm tra'
+
+function stageTone(status: string): Tone {
+  if (status === 'Cần kiểm tra' || status === PENDING_REVISION_STATUS) {
+    return 'warn'
+  }
+  if (status === 'Đã tạo đơn') {
+    return 'ok'
+  }
+  return 'muted'
+}
 
 function formatAnswerValue(value: string | string[] | undefined): string {
   if (value === undefined || value === null) return ''
@@ -190,6 +201,7 @@ export function FormInbox({
   }, [load])
 
   const sourceConfig = sources.find((s) => s.form_id === source)
+  const activeSyncSource = sourceConfig || sources[0]
   const questions = Array.from(
     new Map(
       [
@@ -250,25 +262,84 @@ export function FormInbox({
     }
   }
 
-  const visibleRows = rows.filter(
-    (r) => (!source || r.form_id === source) && (!filter || r.status === filter)
-  )
+  const scopedRows = rows.filter((r) => !source || r.form_id === source)
+  const visibleRows = scopedRows.filter((r) => !filter || r.status === filter)
+
+  const summaryItems = [
+    {
+      label: 'Tất cả',
+      value: '',
+      count: scopedRows.length,
+      tone: 'muted' as Tone,
+    },
+    {
+      label: 'Cần kiểm tra',
+      value: 'Cần kiểm tra',
+      count: scopedRows.filter((r) => r.status === 'Cần kiểm tra').length,
+      tone: 'warn' as Tone,
+    },
+    {
+      label: 'Khách sửa phản hồi',
+      value: PENDING_REVISION_STATUS,
+      count: scopedRows.filter((r) => r.status === PENDING_REVISION_STATUS).length,
+      tone: 'warn' as Tone,
+    },
+    {
+      label: 'Đã tạo đơn',
+      value: 'Đã tạo đơn',
+      count: scopedRows.filter((r) => r.status === 'Đã tạo đơn').length,
+      tone: 'ok' as Tone,
+    },
+  ]
 
   return (
     <div className="stack">
       <section className="card">
         <div className="card-title">
           Kiểm tra Google Form{' '}
-          <button type="button" disabled={busy} onClick={() => void load()}>
+          <button
+            type="button"
+            className="subtle-button"
+            disabled={busy}
+            onClick={() => void load()}
+          >
             Tải lại
           </button>
         </div>
-        <p role="status">{message}</p>
+        {message && <p role="status">{message}</p>}
         {sources.length === 0 && (
-          <p>
-            Chưa có phản hồi hoặc tài khoản không có quyền điều phối. Phản hồi
-            xuất hiện sau khi kết nối Apps Script.
-          </p>
+          <div className="empty-state">
+            <p>
+              Chưa có phản hồi hoặc tài khoản không có quyền điều phối. Phản hồi
+              xuất hiện sau khi kết nối Apps Script.
+            </p>
+          </div>
+        )}
+        {activeSyncSource && (
+          <div
+            className={`sync-badge${
+              activeSyncSource.last_sync_at ? ' sync-badge-ok' : ''
+            }`}
+          >
+            <span>
+              Lần kiểm tra đồng bộ gần nhất:{' '}
+              <strong>
+                {activeSyncSource.last_sync_at
+                  ? new Date(activeSyncSource.last_sync_at).toLocaleString('vi-VN')
+                  : 'Chưa có'}
+              </strong>
+            </span>
+            <span>
+              Phản hồi nhận gần nhất:{' '}
+              <strong>
+                {activeSyncSource.last_received_at
+                  ? new Date(activeSyncSource.last_received_at).toLocaleString(
+                      'vi-VN'
+                    )
+                  : 'Chưa có'}
+              </strong>
+            </span>
+          </div>
         )}
         <label>
           Form
@@ -291,256 +362,294 @@ export function FormInbox({
         </label>
         {source && (
           <form className="stack" onSubmit={save}>
-            <p>
-              Lần kiểm tra đồng bộ gần nhất:{' '}
-              {sourceConfig?.last_sync_at
-                ? new Date(sourceConfig.last_sync_at).toLocaleString('vi-VN')
-                : 'Chưa có'}{' '}
-              · Phản hồi nhận gần nhất:{' '}
-              {sourceConfig?.last_received_at
-                ? new Date(sourceConfig.last_received_at).toLocaleString('vi-VN')
-                : 'Chưa có'}
-            </p>
-            {fields.map(([key, label]) => (
-              <label key={key}>
-                {label}
-                <select
-                  required={key !== 'proof'}
-                  value={mapping[key] || ''}
-                  onChange={(e) =>
-                    setMapping({ ...mapping, [key]: e.target.value })
-                  }
-                >
-                  <option value="">Chọn câu hỏi</option>
-                  {questions.map((q) => (
-                    <option key={q.itemId} value={q.itemId}>
-                      {q.title} · {q.itemId}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            ))}
-            <fieldset>
-              <legend>Các phần địa chỉ, theo thứ tự ghép</legend>
-              {questions
-                .filter((q) => q.type !== 'FILE_UPLOAD')
-                .map((q) => (
-                  <label key={q.itemId}>
-                    <input
-                      type="checkbox"
-                      checked={(mapping.address || []).includes(q.itemId)}
-                      onChange={(e) =>
-                        setMapping({
-                          ...mapping,
-                          address: e.target.checked
-                            ? [...(mapping.address || []), q.itemId]
-                            : (mapping.address || []).filter(
-                                (id) => id !== q.itemId
-                              ),
-                        })
-                      }
-                    />
-                    {q.title}
-                  </label>
-                ))}
-            </fieldset>
-            {modeQuestion &&
-              modes.map((value) => (
-                <label key={value}>
-                  {value}
+            <div className="mapping-grid">
+              {fields.map(([key, label]) => (
+                <label key={key}>
+                  {label}
                   <select
-                    required
-                    value={mapping.modes?.[value] || ''}
+                    required={key !== 'proof'}
+                    value={mapping[key] || ''}
                     onChange={(e) =>
-                      setMapping({
-                        ...mapping,
-                        modes: { ...mapping.modes, [value]: e.target.value },
-                      })
+                      setMapping({ ...mapping, [key]: e.target.value })
                     }
                   >
-                    <option value="">Chọn cách xử lý</option>
-                    <option value="pickup">Nhận trực tiếp</option>
-                    <option value="local">Giao nội thành</option>
-                    <option value="carrier">Giao ngoại thành / liên tỉnh</option>
+                    <option value="">Chọn câu hỏi</option>
+                    {questions.map((q) => (
+                      <option key={q.itemId} value={q.itemId}>
+                        {q.title} · {q.itemId}
+                      </option>
+                    ))}
                   </select>
                 </label>
               ))}
+            </div>
+            <fieldset className="form-fields">
+              <legend>Các phần địa chỉ, theo thứ tự ghép</legend>
+              <div className="checkbox-grid">
+                {questions
+                  .filter((q) => q.type !== 'FILE_UPLOAD')
+                  .map((q) => (
+                    <label key={q.itemId} className="check">
+                      <input
+                        type="checkbox"
+                        checked={(mapping.address || []).includes(q.itemId)}
+                        onChange={(e) =>
+                          setMapping({
+                            ...mapping,
+                            address: e.target.checked
+                              ? [...(mapping.address || []), q.itemId]
+                              : (mapping.address || []).filter(
+                                  (id) => id !== q.itemId
+                                ),
+                          })
+                        }
+                      />
+                      <span>{q.title}</span>
+                    </label>
+                  ))}
+              </div>
+            </fieldset>
+            {modeQuestion && modes.length > 0 && (
+              <div className="mapping-grid">
+                {modes.map((value) => (
+                  <label key={value}>
+                    {value}
+                    <select
+                      required
+                      value={mapping.modes?.[value] || ''}
+                      onChange={(e) =>
+                        setMapping({
+                          ...mapping,
+                          modes: { ...mapping.modes, [value]: e.target.value },
+                        })
+                      }
+                    >
+                      <option value="">Chọn cách xử lý</option>
+                      <option value="pickup">Nhận trực tiếp</option>
+                      <option value="local">Giao nội thành</option>
+                      <option value="carrier">Giao ngoại thành / liên tỉnh</option>
+                    </select>
+                  </label>
+                ))}
+              </div>
+            )}
             <button disabled={busy}>Lưu phiên bản ánh xạ</button>
           </form>
         )}
       </section>
 
       <section className="card">
-        <div className="card-title">Phản hồi gần đây</div>
-        <select
-          aria-label="Lọc trạng thái"
-          value={filter}
-          onChange={(e) => setFilter(e.target.value)}
+        <div className="card-title">
+          Phản hồi gần đây
+          <span className="result-count">{visibleRows.length} phản hồi</span>
+        </div>
+        <div
+          className="summary-strip chip-row"
+          role="group"
+          aria-label="Tóm tắt trạng thái phản hồi"
         >
-          <option value="">Mọi trạng thái</option>
-          <option>Cần kiểm tra</option>
-          <option>Đã tạo đơn</option>
-          <option>{PENDING_REVISION_STATUS}</option>
-        </select>
+          {summaryItems.map((item) => (
+            <button
+              key={item.label}
+              type="button"
+              className={`chip${filter === item.value ? ' chip-active' : ''}`}
+              aria-pressed={filter === item.value}
+              onClick={() => setFilter(item.value)}
+            >
+              <span>{item.label}</span>
+              <strong className={`meta-tag tone-${item.tone}`}>
+                {item.count}
+              </strong>
+            </button>
+          ))}
+        </div>
+        <div className="filter-row">
+          <select
+            aria-label="Lọc trạng thái"
+            value={filter}
+            onChange={(e) => setFilter(e.target.value)}
+          >
+            <option value="">Mọi trạng thái</option>
+            <option>Cần kiểm tra</option>
+            <option>Đã tạo đơn</option>
+            <option>{PENDING_REVISION_STATUS}</option>
+          </select>
+        </div>
         {revisionError && (
           <p className="form-error">
             Không tải được lịch sử chỉnh sửa phản hồi: {revisionError}
           </p>
         )}
-        {visibleRows.map((r) => {
-          const submissionRevisions = revisions[r.id] || []
-          const latestPrevious = submissionRevisions[0]
-          const currentAnswers = r.payload?.answers ?? []
-          const diffs = latestPrevious
-            ? diffAnswers(latestPrevious.payload?.answers ?? [], currentAnswers)
-            : []
-          const isPendingRevision = r.status === PENDING_REVISION_STATUS
+        {visibleRows.length === 0 ? (
+          <div className="empty-state">
+            <strong>Chưa có phản hồi phù hợp</strong>
+            <p>
+              Đổi bộ lọc trạng thái hoặc bấm Tải lại để kiểm tra phản hồi mới từ
+              Google Form.
+            </p>
+          </div>
+        ) : (
+          visibleRows.map((r) => {
+            const submissionRevisions = revisions[r.id] || []
+            const latestPrevious = submissionRevisions[0]
+            const currentAnswers = r.payload?.answers ?? []
+            const diffs = latestPrevious
+              ? diffAnswers(latestPrevious.payload?.answers ?? [], currentAnswers)
+              : []
+            const isPendingRevision = r.status === PENDING_REVISION_STATUS
 
-          return (
-            <article className="case-form" key={r.id}>
-              <strong>
-                {new Date(r.submitted_at).toLocaleString('vi-VN')} · {r.status}
-              </strong>
-              {latestPrevious && (
-                <div
-                  className={`revision-diff${
-                    isPendingRevision ? ' revision-diff-pending' : ''
-                  }`}
-                >
-                  <div className="revision-diff-head">
-                    <strong>
-                      {isPendingRevision
-                        ? 'Khách đã sửa phản hồi — cần đối chiếu thay đổi'
-                        : 'So sánh với bản phản hồi trước'}
-                    </strong>
-                    <span>
-                      Bản trước lưu lúc{' '}
-                      {new Date(latestPrevious.received_at).toLocaleString(
-                        'vi-VN'
-                      )}
-                    </span>
-                  </div>
-                  {diffs.length === 0 ? (
-                    <p className="diff-empty">
-                      Không có thay đổi ở các câu trả lời so với bản liền trước.
-                    </p>
-                  ) : (
-                    <ul className="diff-list">
-                      {diffs.map((d) => (
-                        <li
-                          key={`${d.kind}-${d.itemId}`}
-                          className={`diff-item diff-${d.kind}`}
-                        >
-                          <div className="diff-title">
-                            <span className="diff-badge">
-                              {d.kind === 'changed'
-                                ? 'Đã sửa'
-                                : d.kind === 'added'
-                                  ? 'Thêm mới'
-                                  : 'Đã xóa'}
-                            </span>
-                            <b>{d.title}</b>
-                          </div>
-                          <div className="diff-values">
-                            {d.kind !== 'added' && (
-                              <div className="diff-row diff-before">
-                                <span>Trước:</span>
-                                <del>{d.before || '(trống)'}</del>
-                              </div>
-                            )}
-                            {d.kind !== 'removed' && (
-                              <div className="diff-row diff-after">
-                                <span>Sau:</span>
-                                <ins>{d.after || '(trống)'}</ins>
-                              </div>
-                            )}
-                          </div>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                  <details className="revision-history">
-                    <summary>
-                      Lịch sử các bản phản hồi trước ({submissionRevisions.length})
-                    </summary>
-                    <div className="revision-history-list">
-                      {submissionRevisions.map((rev, idx) => (
-                        <div key={rev.id} className="revision-entry">
-                          <strong>
-                            Bản lưu #{submissionRevisions.length - idx} ·{' '}
-                            {new Date(rev.received_at).toLocaleString('vi-VN')}
-                          </strong>
-                          {(rev.payload?.answers ?? []).map((a) => (
-                            <p key={a.itemId}>
-                              <b>{a.title}: </b>
-                              {formatAnswerValue(a.value) || '(trống)'}
-                            </p>
-                          ))}
-                        </div>
-                      ))}
-                    </div>
-                  </details>
+            return (
+              <article className="case-form" key={r.id}>
+                <div className="revision-diff-head">
+                  <strong>
+                    {new Date(r.submitted_at).toLocaleString('vi-VN')}
+                  </strong>
+                  <span className={`meta-tag tone-${stageTone(r.status)}`}>
+                    {r.status}
+                  </span>
                 </div>
-              )}
-              <details>
-                <summary>Xem phản hồi gốc</summary>
-                {currentAnswers.map((a) => (
-                  <p key={a.itemId}>
-                    <b>{a.title}: </b>
-                    {formatAnswerValue(a.value)}
-                  </p>
-                ))}
-              </details>
-              <div className="form-actions">
-                {r.order_id ? (
-                  <>
-                    <button
-                      type="button"
-                      onClick={() => onOpen(r.order_id!)}
-                    >
-                      Mở đơn #{r.order_id}
-                    </button>
-                    {isPendingRevision && (
+                {latestPrevious && (
+                  <div
+                    className={`revision-diff${
+                      isPendingRevision ? ' revision-diff-pending' : ''
+                    }`}
+                  >
+                    <div className="revision-diff-head">
+                      <strong>
+                        {isPendingRevision
+                          ? 'Khách đã sửa phản hồi — cần đối chiếu thay đổi'
+                          : 'So sánh với bản phản hồi trước'}
+                      </strong>
+                      <span>
+                        Bản trước lưu lúc{' '}
+                        {new Date(latestPrevious.received_at).toLocaleString(
+                          'vi-VN'
+                        )}
+                      </span>
+                    </div>
+                    {diffs.length === 0 ? (
+                      <p className="diff-empty">
+                        Không có thay đổi ở các câu trả lời so với bản liền trước.
+                      </p>
+                    ) : (
+                      <ul className="diff-list">
+                        {diffs.map((d) => (
+                          <li
+                            key={`${d.kind}-${d.itemId}`}
+                            className={`diff-item diff-${d.kind}`}
+                          >
+                            <div className="diff-title">
+                              <span className="diff-badge">
+                                {d.kind === 'changed'
+                                  ? 'Đã sửa'
+                                  : d.kind === 'added'
+                                    ? 'Thêm mới'
+                                    : 'Đã xóa'}
+                              </span>
+                              <b>{d.title}</b>
+                            </div>
+                            <div className="diff-values">
+                              {d.kind !== 'added' && (
+                                <div className="diff-row diff-before">
+                                  <span>Trước:</span>
+                                  <del>{d.before || '(trống)'}</del>
+                                </div>
+                              )}
+                              {d.kind !== 'removed' && (
+                                <div className="diff-row diff-after">
+                                  <span>Sau:</span>
+                                  <ins>{d.after || '(trống)'}</ins>
+                                </div>
+                              )}
+                            </div>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                    <details className="revision-history">
+                      <summary>
+                        Lịch sử các bản phản hồi trước (
+                        {submissionRevisions.length})
+                      </summary>
+                      <div className="revision-history-list">
+                        {submissionRevisions.map((rev, idx) => (
+                          <div key={rev.id} className="revision-entry">
+                            <strong>
+                              Bản lưu #{submissionRevisions.length - idx} ·{' '}
+                              {new Date(rev.received_at).toLocaleString('vi-VN')}
+                            </strong>
+                            {(rev.payload?.answers ?? []).map((a) => (
+                              <p key={a.itemId}>
+                                <b>{a.title}: </b>
+                                {formatAnswerValue(a.value) || '(trống)'}
+                              </p>
+                            ))}
+                          </div>
+                        ))}
+                      </div>
+                    </details>
+                  </div>
+                )}
+                <details>
+                  <summary>Xem phản hồi gốc</summary>
+                  {currentAnswers.map((a) => (
+                    <p key={a.itemId}>
+                      <b>{a.title}: </b>
+                      {formatAnswerValue(a.value)}
+                    </p>
+                  ))}
+                </details>
+                <div className="form-actions">
+                  {r.order_id ? (
+                    <>
                       <button
                         type="button"
-                        disabled={busy}
-                        onClick={async () => {
-                          setBusy(true)
-                          try {
-                            const result = await db.rpc(
-                              'acknowledge_form_revision',
-                              { submission_id: r.id }
-                            )
-                            setMessage(
-                              result.error
-                                ? result.error.message
-                                : 'Đã ghi nhận đối chiếu thay đổi với đơn'
-                            )
-                            await load()
-                          } catch (err) {
-                            setMessage((err as Error).message)
-                          } finally {
-                            setBusy(false)
-                          }
-                        }}
+                        onClick={() => onOpen(r.order_id!)}
                       >
-                        Đã đối chiếu và xử lý thay đổi trên đơn
+                        Mở đơn #{r.order_id}
                       </button>
-                    )}
-                  </>
-                ) : (
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() => void process(r.id)}
-                  >
-                    Kiểm tra và tạo đơn
-                  </button>
-                )}
-              </div>
-            </article>
-          )
-        })}
+                      {isPendingRevision && (
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={async () => {
+                            setBusy(true)
+                            try {
+                              const result = await db.rpc(
+                                'acknowledge_form_revision',
+                                { submission_id: r.id }
+                              )
+                              setMessage(
+                                result.error
+                                  ? result.error.message
+                                  : 'Đã ghi nhận đối chiếu thay đổi với đơn'
+                              )
+                              await load()
+                            } catch (err) {
+                              setMessage((err as Error).message)
+                            } finally {
+                              setBusy(false)
+                            }
+                          }}
+                        >
+                          Đã đối chiếu và xử lý thay đổi trên đơn
+                        </button>
+                      )}
+                    </>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => void process(r.id)}
+                    >
+                      Kiểm tra và tạo đơn
+                    </button>
+                  )}
+                </div>
+              </article>
+            )
+          })
+        )}
         <div className="assign-row">
           <button
             type="button"
