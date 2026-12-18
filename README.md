@@ -1,26 +1,122 @@
 # Vận hành đơn sách Bảo Ngọc & Team
 
-## Supabase Cloud và Vercel
+Next.js + Supabase. Team thao tác trên web; Google Form vẫn nhận đơn và giữ phản
+hồi gốc trong Sheet đã liên kết. Hai file Sheet cũ được lưu để tham khảo, không
+nhận dữ liệu vận hành từ web. Không tự nhập dữ liệu mẫu vào production.
 
-1. Tạo project thử trên Supabase Cloud. Trong SQL Editor, chạy toàn bộ tệp `supabase/migrations/202612180001_operations.sql` một lần trên project mới. Nếu muốn dùng hai đơn mẫu và tồn đầu 100, chạy tiếp `supabase/seed.sql` một lần trên project thử.
-2. Trong Authentication → Sign In / Providers, bật Email và tắt đăng ký công khai. Tạo thành viên theo phần bên dưới.
-3. Trên Vercel, import repository và chọn preset Next.js. Trong Environment Variables, đặt `NEXT_PUBLIC_SUPABASE_URL` bằng Project URL, `NEXT_PUBLIC_SUPABASE_ANON_KEY` bằng publishable key hoặc anon key, `SUPABASE_SERVICE_ROLE_KEY` bằng secret key hoặc service_role key từ cùng project. Đặt `FORM_SECRET` bằng một bí mật ngẫu nhiên dùng chung với Apps Script. Chỉ hai biến có tiền tố NEXT_PUBLIC được đưa ra trình duyệt.
-4. Chọn môi trường Vercel tương ứng cho các biến, triển khai rồi mở URL của deployment để đăng nhập. Sau khi đổi biến, triển khai lại. Để thử trước, dùng project Supabase dành cho thử nghiệm và kết nối Form bản sao.
+## Chạy và kiểm tra
 
-## Tài khoản thử
-
-Trong Supabase Dashboard → Authentication → Users → Add user, tạo hai email giả cùng mật khẩu tự chọn, xác nhận email. Chạy trong SQL Editor:
-
-```sql
-insert into members(id,name,coordinator,cashier,route)
-select id,'Bảo Ngọc',true,true,'local' from auth.users where email='ngoc@example.test';
-insert into members(id,name,route)
-select id,'Duy Anh','carrier' from auth.users where email='duy@example.test';
-update orders set owner_id=(select id from members where route=case when orders.mode='carrier' then 'carrier' else 'local' end) where owner_id is null;
+```bash
+npm install
+npm run dev
+npm run typecheck
+npm run lint
+npm test
+npm run test:e2e
+npm run build
 ```
 
-Đăng nhập bằng email trên và mật khẩu vừa tạo. Seed local có An và khách đến lấy, tồn đầu 100. Dùng tài khoản điều phối mở Tổng quan để xác nhận tiền trên đơn An.
+Sao chép `.env.example` thành `.env`, điền URL và API keys của cùng Supabase
+project. `FORM_SECRET` là chuỗi ngẫu nhiên dùng chung với Apps Script. `DATABASE_URL`
+là kết nối PostgreSQL Session pooler; mật khẩu trong URL cần percent-encode.
+Không đưa service-role key, database URL hoặc Form secret vào biến NEXT_PUBLIC.
 
-## Google Form
+## Database và tài khoản
 
-Trên bản sao Form thử nghiệm, mở Apps Script và thêm examples/form.gs. Sửa tên câu hỏi và lựa chọn hình thức nhận khớp Form. Trong Script Properties đặt ENDPOINT bằng URL HTTPS của môi trường thử có đuôi /api/form và FORM_SECRET trùng phía máy chủ. Thêm trigger From form / On form submit gọi receiveOrder. Apps Script cần endpoint truy cập được từ Internet. Gửi lại cùng phản hồi rồi kiểm tra Tổng quan chỉ có một mã đơn. Giữ quyền Drive riêng tư khi lưu tham chiếu minh chứng. Form và Sheets thật chưa được kết nối.
+```bash
+npm run db:status
+npm run db:migrate
+npm run test:db
+```
+
+Migration được ghi lịch sử và chỉ chạy bản còn thiếu. Nếu database đã có `orders`
+nhưng không có lịch sử, script dừng để đối chiếu baseline. Môi trường hiện tại đã
+được đối chiếu 001–002 trước khi ghi lịch sử; không chạy lại chúng thủ công.
+Kiểm thử database dùng giao dịch rollback, không giữ tài khoản, đơn và chứng từ thử.
+
+Trong Supabase Authentication, bật Email, tắt đăng ký công khai. Mời hoặc tạo tài
+khoản thành viên, sau đó thêm ID tương ứng từ `auth.users` vào `public.members`.
+Người điều phối đầu tiên cần `coordinator=true`. Điều phối có thể cấp quyền tài
+chính, kho và tuyến mặc định cho thành viên khác tại **Cấu hình**. Không tự gỡ
+quyền điều phối của chính mình. Những thành viên chỉ xử lý đơn được giao không
+xem được sổ tài chính hoặc minh chứng chuyển khoản.
+
+## Luồng vận hành
+
+1. **Tiếp nhận:** Form tự tạo đơn khi ánh xạ hợp lệ; phản hồi thiếu nằm ở Kiểm tra
+   Form. Đơn tin nhắn cần tìm SĐT và xác nhận là lần mua mới trước khi nhập.
+2. **Xác minh tiền:** Tài chính ghi từng giao dịch thật vào sổ. Một đơn có thể
+   trả nhiều lần. Mã giao dịch được chuẩn hóa và chống trùng trong cùng tài khoản.
+3. **Phân công:** Chỉ điều phối phân công đơn đủ tiền; chọn người và lịch hẹn.
+4. **Vận đơn:** Nhận xử lý, chọn đặt hãng hoặc team tự giao. Tra lịch sử hãng,
+   người gửi trả phí, COD 0đ; lưu mã và cước ngay sau khi đặt trên ứng dụng hãng.
+5. **Đóng gói:** Chụp nhãn, đủ sách và hộp mở; xác nhận đã kiểm tra ảnh rồi bàn giao.
+6. **Theo dõi:** Kho trừ một lần khi bàn giao. Ghi ngày khách thực nhận; khách đến
+   lấy hoàn tất ngay khi trao sách. Mẫu thông báo cho khách chỉ sao chép, không tự gửi.
+7. **Sự cố:** Ghi vấn đề, người theo dõi và hạn. Giao lại trên mã hiện có tiếp tục
+   theo dõi tại hãng. Hàng hoàn chỉ nhập sau khi nhận về và kiểm đếm cả kiện;
+   sách hỏng tách riêng. Hàng thay thế từ kho cần đơn mới để theo dõi xuất kho.
+8. **Kho/vật tư:** Nhập tồn đầu, nhập sách hoặc điều chỉnh có lý do. Không nhập
+   thêm phiếu xuất cho đơn đã bàn giao. Vật tư ghi từng lần mua/dùng; chi phí mua
+   chỉ là tham khảo đến khi tài chính ghi khoản thực chi.
+9. **Đối soát:** Theo dõi thu/chi, thiếu/dư từng đơn, cước các lần giao và quyền
+   lợi team. Hoàn tiền cần điều phối duyệt, tài chính ghi thực chi, giữ khoản thu
+   gốc. Chốt kỳ giữ nguyên snapshot; giao dịch bổ sung không sửa snapshot cũ.
+
+Giá mặc định 170.000đ/quyển, phí giao 15.000đ/đơn, quyền lợi team 30.000đ/quyển đã
+nhận thành công. Mỗi đơn lưu giá riêng; thay cấu hình chỉ ảnh hưởng đơn mới.
+Doanh thu giao thành công khác tiền thực thu. Tỷ lệ quỹ để trống đến khi có quyết
+định. Khoản dành cho quỹ và tiền đã chuyển được theo dõi riêng; chuyển quỹ không
+vượt tổng đã duyệt.
+
+Cước tham khảo được nhập từ file team cung cấp ngày 16–17/12/2026, kèm nguồn và
+điều kiện. Các cước ban đầu là snapshot cho kiện mẫu 4 kg, không phải bảng tính
+mọi khối lượng và không tự trở thành giá hãng thu thực tế.
+
+## Kết nối Google Form
+
+Đầu tiên triển khai web lên URL HTTPS có thể truy cập từ Internet. Trên Form bản
+sao để thử, mở Apps Script và dán `examples/form.gs`. Trong Project Settings →
+Script Properties, đặt:
+
+- `ENDPOINT`: URL web kết thúc bằng `/api/form`.
+- `FORM_SECRET`: trùng bí mật trên máy chủ.
+- `START_AT`: mốc bắt đầu nhận dữ liệu mới, ISO 8601, ví dụ `2026-12-18T09:00:00+07:00`.
+
+Chạy hàm `install` một lần và cấp quyền Forms, Drive, kết nối ngoài. Hàm tạo
+trigger gửi Form và trigger đối chiếu mỗi 5 phút, đồng thời đồng bộ danh mục câu
+hỏi. Chỉ quản lý các trigger của tích hợp này, không xóa trigger khác của team.
+
+Vào **Kiểm tra Form** trên web, chọn Form và ánh xạ các câu hỏi theo ID: tên nhận,
+SĐT nhận, số quyển, cách nhận, địa chỉ và minh chứng. Chọn các phần địa chỉ theo
+thứ tự muốn ghép; ưu tiên câu hỏi địa chỉ đầy đủ nếu Form có sẵn. Ánh xạ mọi lựa
+chọn cách nhận rồi lưu. Phản hồi cũ chưa có đơn có thể xử lý lại từng dòng.
+
+Đổi tiêu đề hoặc thứ tự câu hỏi giữ nguyên ID không cần sửa ánh xạ. Xóa/tạo lại
+câu hỏi hoặc đổi kiểu trả lời cần kiểm tra và chọn lại. Khi khách sửa phản hồi
+đã tạo đơn, web giữ phiên bản cũ, đánh dấu cần kiểm tra và không ghi đè đơn; điều
+phối đối chiếu rồi sửa đơn hoặc làm việc với hãng nếu đã giao.
+
+Tác vụ định kỳ quét luân phiên tối đa 25 phản hồi/lượt từ START_AT; không mất
+phản hồi cùng thời điểm gửi. Lỗi API/tải ảnh giữ tiến độ để thử lại lượt sau.
+Việc phát hiện phản hồi sửa có độ trễ theo số phản hồi và chu kỳ quét.
+
+Ảnh JPG/PNG/WebP tối đa 3 MB từ Form được sao chép vào bucket riêng tư. Tệp khác
+hoặc lớn hơn giữ ở Drive gốc và cần người có quyền Drive kiểm tra. Ảnh đóng gói
+upload trực tiếp trên web tối đa 8 MB. URL xem ảnh riêng tư có thời hạn ngắn.
+
+Trước chuyển Form thật, gửi thử đơn nhận trực tiếp và giao tận nơi, thử gửi lại,
+kiểm tra Sheet vẫn giữ phản hồi và web chỉ có một đơn. Chọn START_AT phù hợp để
+bỏ qua dữ liệu mẫu. Chưa chạy install hoặc sửa Form/Sheet thật bằng thay đổi repo.
+
+## Triển khai Vercel
+
+Import repository với preset Next.js, cấu hình bốn biến URL/anon key/service key/
+FORM_SECRET cho đúng môi trường. DATABASE_URL chỉ cần cho migration từ máy quản
+trị, không cần đưa lên frontend. Sau khi đổi biến phải deploy lại.
+
+Build dùng compiler API TypeScript được Next.js phiên bản hiện tại hỗ trợ; không
+bỏ qua lỗi kiểu. Playwright dùng `.next-e2e` để không đụng thư mục build chính.
+Unit test kiểm tra payload và tác vụ Apps Script; database test kiểm tra quy tắc
+và RLS; browser test dùng API giả lập để kiểm tra tương tác desktop/điện thoại.
+Browser test không thay thế kiểm thử tích hợp Form thật và ứng dụng hãng.

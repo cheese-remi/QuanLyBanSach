@@ -4,3 +4,8 @@ node_modules
 !.env.example
 *.tsbuildinfo
 supabase/.temp
+
+playwright-report/
+test-results/
+
+.next-e2e/

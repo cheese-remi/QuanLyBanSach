@@ -1,0 +1,26 @@
+import {test,expect,type Page} from '@playwright/test'
+const uid='11111111-1111-4111-8111-111111111111'
+async function mockSupabase(page:Page,coordinator=true){
+ const members=[{id:uid,name:'Điều phối thử',coordinator,cashier:coordinator,stockkeeper:coordinator,route:'local'}]
+ const order={id:1,internal_code:'T-1',recipient:'Khách thử',phone:'0900000000',qty:2,mode:'pickup',address:'',stage:'Chờ tiền',owner_id:null as string|null,claimant:null,total:340000,unit_price:170000,shipping_fee:0,team_rate:30000,payment_status:'Chờ xác minh',carrier:null,tracking:null,freight:null,photo:null,photo_checked:false,received:null,created_at:'2026-12-18T00:00:00Z',note:'',appointment:null,version:1,stock_out:false,returned_saleable:0,returned_damaged:0,delivery_method:null}
+ const tables:Record<string,unknown[]>={members,orders:coordinator?[order]:[],workspace_settings:[{id:true,unit_price:170000,shipping_fee:15000,team_rate:30000,fund_rate:null}],inventory:[{item:'Sách',amount:100}],ledger:[],incidents:[],shipments:[],movements:[],refund_approvals:[],fund_allocations:[],reconciliation_periods:[],order_summary:[],form_sources:[],form_submissions:[],history:[],shipping_references:[]}
+ await page.route(url=>url.pathname.startsWith('/auth/v1/')||url.pathname.startsWith('/rest/v1/'),async route=>{
+  const url=new URL(route.request().url())
+  if(url.pathname.startsWith('/auth/v1/')){const jwt=Buffer.from(JSON.stringify({alg:'HS256',typ:'JWT'})).toString('base64url')+'.'+Buffer.from(JSON.stringify({sub:uid,role:'authenticated',exp:Math.floor(Date.now()/1000)+3600})).toString('base64url')+'.signature';await route.fulfill({json:{access_token:jwt,refresh_token:'test-refresh',token_type:'bearer',expires_in:3600,user:{id:uid,email:'test@example.invalid',aud:'authenticated',role:'authenticated',app_metadata:{},user_metadata:{}}}});return}
+  if(url.pathname.includes('/rpc/')){
+   const name=url.pathname.split('/').at(-1),body=route.request().postDataJSON()
+   if(name==='record_money'){tables.ledger.push({...body.entry,transaction_code:String(body.entry.transaction_code).toUpperCase(),id:1});order.payment_status='Đã nhận đủ tiền';order.stage='Chờ phân công';order.version++;await route.fulfill({json:1});return}
+   if(name==='operate'&&body.action==='assign'){order.owner_id=uid;order.stage='Hẹn nhận';order.version++;await route.fulfill({json:null});return}
+   await route.fulfill({json:[]});return
+  }
+  const table=url.pathname.split('/').at(-1)||'';await route.fulfill({json:tables[table]||[]})
+ })
+}
+async function login(page:Page){await page.goto('/');await page.getByLabel('Email',{exact:true}).fill('test@example.invalid');await page.getByLabel('Mật khẩu',{exact:true}).fill('test-password');await page.getByRole('button',{name:'Vào workspace'}).click();await expect(page.locator('main h1')).toHaveText('Việc của tôi')}
+async function nav(page:Page,label:string){const mobile=await page.locator('.mobile-tabs').isVisible();await page.locator(mobile?'.mobile-tabs':'.sidebar nav').getByRole('button',{name:label,exact:true}).click()}
+test('coordinator records payment and assigns a pickup order',async({page})=>{
+ await mockSupabase(page);await login(page);await nav(page,'Đơn hàng');await page.getByRole('button',{name:/Khách thử/}).click();await expect(page.getByText('340.000đ',{exact:true}).first()).toBeVisible();await page.getByRole('button',{name:'Ghi nhận / đối soát tiền'}).click();await page.getByLabel('Số tiền thực tế (đồng)').fill('340000');await page.getByLabel('Tên tài khoản / quỹ tiền').fill('test-account');await page.getByLabel('Mã giao dịch ngân hàng').fill('test-payment-1');await page.getByLabel('Nội dung',{exact:true}).fill('Khách thử thanh toán');await page.getByLabel('Đã đối chiếu tiền thực vào/ra; giao dịch chưa ghi lần khác').check();await page.getByRole('button',{name:'Ghi nhận thực thu / chi'}).click();await expect(page.getByText('test-account · TEST-PAYMENT-1')).toBeVisible();await nav(page,'Đơn hàng');await page.getByRole('button',{name:/Khách thử/}).click();await expect(page.locator('.status-pill')).toHaveText('Chờ phân công');await page.getByRole('combobox',{name:'Người phụ trách',exact:true}).selectOption(uid);await page.getByRole('button',{name:'Phân công',exact:true}).click();await expect(page.locator('.status-pill')).toHaveText('Hẹn nhận');
+})
+test('finance, stock and configuration screens render without overflow',async({page})=>{await mockSupabase(page);await login(page);for(const label of ['Tài chính','Kho','Kiểm tra Form','Cước tham khảo','Cấu hình']){await nav(page,label);await expect(page.locator('main h1')).toHaveText(label);await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual((page.viewportSize()?.width||1280)+1)}})
+test('regular member has no finance, Form configuration or admin navigation',async({page})=>{await mockSupabase(page,false);await login(page);await expect(page.locator('.sidebar nav').getByRole('button',{name:'Tài chính',exact:true})).toHaveCount(0);await expect(page.locator('.mobile-tabs').getByRole('button',{name:'Cấu hình',exact:true})).toHaveCount(0)})
+test('Form endpoint rejects unauthenticated submissions',async({request})=>{const result=await request.post('/api/form',{data:{schemaVersion:1}});expect(result.status()).toBe(403)})
