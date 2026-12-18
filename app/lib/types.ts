@@ -19,6 +19,14 @@ export function toLocalDateTimeInput(value:string|null):string{
  return `${String(d.getFullYear()).padStart(4,'0')}-${pad(d.getMonth()+1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
 }
 export function today(){return new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Ho_Chi_Minh',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date())}
+export type Tone='warn'|'info'|'ok'|'danger'|'muted'
+export function stageTone(stage:string):Tone{
+ if(stage==='Chờ tiền'||stage==='Chờ phân công'||stage==='Tra hãng trước khi đặt'||stage==='Cần kiểm tra'||stage==='Khách sửa phản hồi — cần kiểm tra')return 'warn'
+ if(stage==='Chờ xử lý'||stage==='Chờ ảnh'||stage==='Chờ bàn giao'||stage==='Hẹn nhận'||stage==='Đang giao')return 'info'
+ if(stage==='Hoàn thành'||stage==='Đã hoàn tất'||stage==='Đã tạo đơn'||stage==='Đã nhận đủ tiền'||stage==='Đã giải quyết')return 'ok'
+ if(stage==='Đang hoàn'||stage==='Đã hoàn'||stage==='Thiếu tiền'||stage==='Tiền dư')return 'danger'
+ return 'muted'
+}
 export function nextTask(o:Order){
  if(o.stage==='Hoàn thành')return !o.received?'Bổ sung ngày nhận':o.mode!=='pickup'&&(!o.photo||o.freight===null)?'Bổ sung hồ sơ':'Đã hoàn tất'
  if(o.stage==='Đã hoàn')return o.payment_status==='Đã hoàn tiền'?'Đã hoàn tất':'Đối soát tiền sau hoàn'
