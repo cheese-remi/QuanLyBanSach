@@ -11,6 +11,13 @@ export type Settings={unit_price:number;shipping_fee:number;team_rate:number;fun
 export type Summary=Order&{paid:number;refunded:number;outstanding:number;eligible_qty:number;book_revenue:number;team_benefit:number;total_freight:number}
 export const money=(value:number)=>value.toLocaleString('vi-VN')+'đ'
 export const date=(value:string|null)=>value?new Date(value).toLocaleString('vi-VN'):'—'
+export function toLocalDateTimeInput(value:string|null):string{
+ if(!value?.trim())return ''
+ const d=new Date(value)
+ if(Number.isNaN(d.getTime()))return ''
+ const pad=(n:number)=>String(n).padStart(2,'0')
+ return `${String(d.getFullYear()).padStart(4,'0')}-${pad(d.getMonth()+1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
+}
 export function today(){return new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Ho_Chi_Minh',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date())}
 export function nextTask(o:Order){
  if(o.stage==='Hoàn thành')return !o.received?'Bổ sung ngày nhận':o.mode!=='pickup'&&(!o.photo||o.freight===null)?'Bổ sung hồ sơ':'Đã hoàn tất'
